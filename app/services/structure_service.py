@@ -12,6 +12,7 @@ from app.storage.models import RepoRecord
 MODULE_DESCRIPTIONS = {
     "Entry": "Application entrypoint and route/static registration",
     "API": "HTTP interface layer exposed through FastAPI routers",
+    "Frontend": "Browser application screens, components, hooks, and client state",
     "Static": "Browser demo UI and client-side interaction",
     "Service": "Business logic and repository analysis implementation",
     "Agent": "LangGraph planning, routing, tool execution, and answering flow",
@@ -27,7 +28,9 @@ MODULE_DESCRIPTIONS = {
 
 DEFAULT_EDGES = [
     ("Entry", "API", "FastAPI entrypoint includes HTTP routers"),
+    ("Entry", "Frontend", "Entrypoints bootstrap browser-facing application screens"),
     ("Entry", "Static", "FastAPI serves the browser demo"),
+    ("Frontend", "API", "Frontend screens call HTTP routes for repository data"),
     ("API", "Service", "API handlers delegate repository analysis work"),
     ("API", "Schema", "API request and response payloads use schemas"),
     ("Service", "Storage", "Services read and update SQLite records"),
@@ -80,6 +83,7 @@ class StructureService:
         order = [
             "Entry",
             "API",
+            "Frontend",
             "Static",
             "Service",
             "Agent",

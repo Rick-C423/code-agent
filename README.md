@@ -26,6 +26,7 @@ Run these commands from the project root in PowerShell:
 
 ```powershell
 .\scripts\setup.ps1
+.\scripts\build-frontend.ps1
 .\scripts\start.ps1
 ```
 
@@ -40,6 +41,26 @@ Run tests:
 ```powershell
 .\scripts\test.ps1
 ```
+
+## Frontend
+
+The Web UI is built with Vue 3, TypeScript, Vite, Pinia, Vue Router, and Element Plus. It is still served by FastAPI from `app/static`, so local production usage is not a separate frontend/backend deployment.
+
+Build the Vue UI into the backend static directory:
+
+```powershell
+.\scripts\build-frontend.ps1
+```
+
+Develop the frontend with Vite hot reload:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+The legacy static UI is kept under `app/static/legacy/` as a rollback copy.
 
 Run the local demo flow against a running API:
 

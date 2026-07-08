@@ -113,6 +113,7 @@ def get_structure(repo_id: str, session: Session = Depends(get_session)) -> Stru
 def get_code_map(repo_id: str, session: Session = Depends(get_session)) -> CodeMapResponse:
     """API 处理函数：接收请求参数，调用服务层，并组装 HTTP 响应。"""
     artifacts = ArtifactService()
+    code_map_service = CodeMapService()
     if artifacts.exists(repo_id, "code_map.json"):
         payload = artifacts.read_json(repo_id, "code_map.json")
         code_map = {
@@ -123,7 +124,8 @@ def get_code_map(repo_id: str, session: Session = Depends(get_session)) -> CodeM
         }
     else:
         repo_path = RepoService(session).get_repo_path(repo_id)
-        code_map = CodeMapService().build_code_map(repo_path)
+        code_map = code_map_service.build_code_map(repo_path)
+    code_map = code_map_service.localize_code_map(code_map)
     return CodeMapResponse(repo_id=repo_id, **code_map)
 
 
@@ -131,16 +133,23 @@ def get_code_map(repo_id: str, session: Session = Depends(get_session)) -> CodeM
 def get_project_logic(repo_id: str, session: Session = Depends(get_session)) -> dict:
     """读取或生成项目运行逻辑档案。"""
     artifacts = ArtifactService()
+    project_logic_service = ProjectLogicService()
+    code_map_service = CodeMapService()
     if artifacts.exists(repo_id, "project_logic.json"):
-        return artifacts.read_json(repo_id, "project_logic.json")
+        payload = artifacts.read_json(repo_id, "project_logic.json")
+        if artifacts.exists(repo_id, "code_map.json"):
+            code_map = code_map_service.localize_code_map(artifacts.read_json(repo_id, "code_map.json"))
+            payload = project_logic_service.enrich_with_code_map(payload, code_map)
+        return project_logic_service.exclude_generated_paths(payload)
     record = RepoService(session).get_record(repo_id)
     repo_path = RepoService(session).get_repo_path(repo_id)
     if artifacts.exists(repo_id, "code_map.json"):
-        code_map = artifacts.read_json(repo_id, "code_map.json")
+        code_map = code_map_service.localize_code_map(artifacts.read_json(repo_id, "code_map.json"))
     else:
-        code_map = CodeMapService().build_code_map(repo_path)
+        code_map = code_map_service.build_code_map(repo_path)
     tech_stack = json.loads(record.tech_stack_json or "{}")
-    payload = ProjectLogicService().build_project_logic(repo_id, repo_path, code_map, tech_stack)
+    payload = project_logic_service.build_project_logic(repo_id, repo_path, code_map, tech_stack)
+    payload = project_logic_service.exclude_generated_paths(payload)
     artifacts.write_json(repo_id, "project_logic.json", payload)
     return payload
 

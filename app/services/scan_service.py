@@ -26,6 +26,13 @@ IGNORED_DIRS = {
     "coverage",
 }
 
+GENERATED_RELATIVE_PREFIXES = {
+    ("data", "repos"),
+    ("data", "artifacts"),
+    ("data", "indexes"),
+    ("data", "reports"),
+}
+
 CORE_DIR_NAMES = {
     "src",
     "app",
@@ -115,6 +122,21 @@ class ScanService:
         """函数：处理与其名称对应的业务逻辑，并返回结构化结果。"""
         return path.name in IGNORED_DIRS
 
+    def is_generated_relative_path(self, relative_path: str | Path) -> bool:
+        """判断相对仓库路径是否属于本工具生成的缓存或产物目录。"""
+        parts = tuple(part.lower() for part in Path(relative_path).parts)
+        return any(parts[: len(prefix)] == prefix for prefix in GENERATED_RELATIVE_PREFIXES)
+
+    def should_skip_path(self, repo_path: Path, path: Path) -> bool:
+        """判断路径是否应从当前仓库分析中排除。"""
+        if any(part in IGNORED_DIRS for part in path.parts):
+            return True
+        try:
+            relative = path.relative_to(repo_path)
+        except ValueError:
+            return False
+        return self.is_generated_relative_path(relative)
+
     def is_probably_text(self, path: Path) -> bool:
         """函数：处理与其名称对应的业务逻辑，并返回结构化结果。"""
         suffix = path.suffix.lower()
@@ -123,8 +145,9 @@ class ScanService:
     def iter_files(self, repo_path: Path) -> list[Path]:
         """函数：处理与其名称对应的业务逻辑，并返回结构化结果。"""
         files: list[Path] = []
+        repo_path = repo_path.resolve()
         for path in repo_path.rglob("*"):
-            if any(part in IGNORED_DIRS for part in path.parts):
+            if self.should_skip_path(repo_path, path):
                 continue
             if not path.is_file():
                 continue
@@ -153,7 +176,7 @@ class ScanService:
             for child in sorted(path.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
                 if count >= max_entries:
                     break
-                if child.is_dir() and self.should_skip_dir(child):
+                if child.is_dir() and self.should_skip_path(repo_path, child):
                     continue
                 count += 1
                 children.append(walk(child, depth + 1))
@@ -183,8 +206,9 @@ class ScanService:
         """函数：处理与其名称对应的业务逻辑，并返回结构化结果。"""
         results: list[dict] = []
         seen: set[str] = set()
+        repo_path = repo_path.resolve()
         for path in repo_path.rglob("*"):
-            if any(part in IGNORED_DIRS for part in path.parts):
+            if self.should_skip_path(repo_path, path):
                 continue
             if not path.is_dir():
                 continue
@@ -222,7 +246,8 @@ class ScanService:
 
     def detect_architecture(self, repo_path: Path) -> list[str]:
         """检测函数：根据文件名、依赖、源码和配置线索推断目标信息。"""
-        dirs = {p.name.lower() for p in repo_path.rglob("*") if p.is_dir()}
+        repo_path = repo_path.resolve()
+        dirs = {p.name.lower() for p in repo_path.rglob("*") if p.is_dir() and not self.should_skip_path(repo_path, p)}
         patterns: list[str] = []
         if {"controller", "service", "repository"} & dirs and ("model" in dirs or "entity" in dirs):
             patterns.append("layered architecture")

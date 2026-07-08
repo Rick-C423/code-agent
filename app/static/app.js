@@ -227,6 +227,28 @@ const i18n = {
     line: "第 {line} 行",
     noRole: "没有推断出职责。",
     noSymbols: "没有发现类或函数符号。",
+    noClasses: "没有发现类。",
+    noFunctions: "没有发现顶层函数。",
+    visibleFiles: "当前显示",
+    moduleOverview: "模块分布",
+    classifierEvidence: "分类依据",
+    symbolSections: "符号结构",
+    classesAndMethods: "类与方法",
+    topLevelFunctions: "顶层函数",
+    imports: "导入",
+    noImports: "没有记录导入。",
+    methodCount: "{count} 个方法",
+    whatItDoes: "它做什么",
+    whenToRead: "什么时候看",
+    keyEntries: "关键入口",
+    dependsOn: "依赖服务",
+    keyMethods: "关键方法",
+    classKind: "类",
+    methodKind: "方法",
+    functionKind: "函数",
+    noKeyEntries: "没有明显入口。",
+    noMethodDetails: "没有方法明细。",
+    noDependencies: "没有明显服务依赖。",
     analysisStatus: "分析状态",
     analysisStatusHelp: "completed 表示仓库扫描、技术栈、代码地图、报告流程已结束",
     workflowSteps: "执行步骤",
@@ -495,6 +517,28 @@ const i18n = {
     line: "Line {line}",
     noRole: "No role inferred.",
     noSymbols: "No class or function symbols found.",
+    noClasses: "No classes found.",
+    noFunctions: "No top-level functions found.",
+    visibleFiles: "Visible",
+    moduleOverview: "Module overview",
+    classifierEvidence: "Classifier evidence",
+    symbolSections: "Symbol structure",
+    classesAndMethods: "Classes and methods",
+    topLevelFunctions: "Top-level functions",
+    imports: "Imports",
+    noImports: "No imports recorded.",
+    methodCount: "{count} methods",
+    whatItDoes: "What it does",
+    whenToRead: "When to read",
+    keyEntries: "Key entries",
+    dependsOn: "Depends on",
+    keyMethods: "Key methods",
+    classKind: "Class",
+    methodKind: "Method",
+    functionKind: "Function",
+    noKeyEntries: "No obvious entry points.",
+    noMethodDetails: "No method details.",
+    noDependencies: "No obvious service dependency.",
     analysisStatus: "Analysis status",
     analysisStatusHelp: "completed means repository scan, stack detection, code map, and report workflow have finished",
     workflowSteps: "Workflow steps",
@@ -1892,6 +1936,7 @@ function describeModule(module) {
   const descriptions = {
     Entry: "Application boot and route/static registration.",
     API: "HTTP routes and request handling.",
+    Frontend: "Browser screens, components, hooks, and client-side state.",
     Service: "Core repository analysis logic.",
     Agent: "Question planning, tool routing, and answer generation.",
     Tool: "Adapters for Agent and MCP calls.",
@@ -1907,6 +1952,7 @@ function describeModule(module) {
   const zhDescriptions = {
     Entry: "应用启动、路由注册和静态资源挂载。",
     API: "HTTP 路由和请求处理。",
+    Frontend: "浏览器页面、组件、hooks 和客户端状态。",
     Service: "核心仓库分析逻辑。",
     Agent: "问题规划、工具路由和答案生成。",
     Tool: "Agent 与 MCP 调用适配器。",
@@ -1977,7 +2023,38 @@ function renderCodeMap() {
     els.codeMapOutput.innerHTML = `<div class="empty">${escapeHtml(t("noFilesMatched"))}</div>`;
     return;
   }
-  els.codeMapOutput.innerHTML = files.map(renderFileCard).join("");
+  els.codeMapMetrics.innerHTML += metric(t("visibleFiles"), files.length);
+  els.codeMapOutput.innerHTML = `
+    ${renderModuleOverview(state.codeMap.summary.modules || {}, moduleFilter)}
+    <div class="file-list">${files.map((file, index) => renderFileCard(file, index)).join("")}</div>
+  `;
+}
+
+// 渲染逻辑：展示模块分布，并允许用户快速切换模块筛选。
+function renderModuleOverview(modules, activeModule) {
+  const entries = Object.entries(modules).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (!entries.length) {
+    return "";
+  }
+  return `
+    <section class="module-overview">
+      <h3>${escapeHtml(t("moduleOverview"))}</h3>
+      <div class="module-chip-grid">
+        ${entries
+          .map(([module, count]) => {
+            const activeClass = module === activeModule ? " active" : "";
+            return `
+              <button class="module-chip${activeClass}" type="button" data-code-map-module="${escapeHtml(module)}">
+                <strong>${escapeHtml(module)}</strong>
+                <span>${escapeHtml(t("filesUnit", { count }))}</span>
+                <small>${escapeHtml(describeModule(module))}</small>
+              </button>
+            `;
+          })
+          .join("")}
+      </div>
+    </section>
+  `;
 }
 
 // 函数注释：完成与函数名称对应的页面状态、渲染或 API 交互逻辑。
@@ -1999,43 +2076,181 @@ function matchesQuery(file, query) {
   return haystack.includes(query);
 }
 
+// 函数注释：从符号和导入中提炼文件用途，优先回答“这个文件做什么”。
+function buildFileOverview(file) {
+  const entries = collectEntryNames(file);
+  const dependencies = collectServiceDependencies(file);
+  const entryText = entries.length ? entries.slice(0, 4).join("、") : t("noKeyEntries");
+  const dependencyText = dependencies.length ? dependencies.join("、") : t("noDependencies");
+  return {
+    purpose: inferFilePurpose(file, entries, dependencies),
+    timing: inferReadTiming(file),
+    entries: entryText,
+    dependencies: dependencyText,
+  };
+}
+
+// 函数注释：收集最值得看的函数或方法入口。
+function collectEntryNames(file) {
+  const methods = file.classes.flatMap((item) => item.methods || []);
+  return [...file.functions, ...methods]
+    .map((item) => item.name)
+    .filter((name) => name && !name.startsWith("__") && name !== "constructor")
+    .slice(0, 8);
+}
+
+// 函数注释：从导入中识别服务层依赖。
+function collectServiceDependencies(file) {
+  return (file.imports || [])
+    .filter((item) => item.startsWith("app.services."))
+    .map((item) => item.split(".").pop())
+    .filter(Boolean)
+    .map((name) => toPascalName(name))
+    .slice(0, 4);
+}
+
+// 函数注释：根据模块、类名、入口方法和依赖生成更具体的文件用途。
+function inferFilePurpose(file, entries, dependencies) {
+  const primaryClass = file.classes[0]?.name || "";
+  const entryText = entries.length ? `，主要入口是 ${entries.slice(0, 3).join("、")}` : "";
+  const dependencyText = dependencies.length ? dependencies.join("、") : "内部服务";
+  if (file.module === "Tool") {
+    return `把 ${dependencyText} 的能力封装成 Agent/MCP 可调用工具${entryText}。`;
+  }
+  if (file.module === "API") {
+    return `定义 HTTP 接口，把外部请求转换成服务层调用${entryText}。`;
+  }
+  if (file.module === "Service") {
+    return `承载核心业务逻辑，围绕 ${primaryClass || file.name} 组织仓库分析能力${entryText}。`;
+  }
+  if (file.module === "Agent") {
+    return `组织智能体流程，负责问题判断、工具调度或答案生成${entryText}。`;
+  }
+  if (file.module === "Schema") {
+    return `定义请求/响应数据结构，让 API、前端和服务层按同一份契约传递数据。`;
+  }
+  if (file.module === "Frontend" || file.module === "Static") {
+    return `实现浏览器界面交互，把仓库分析结果展示给用户并处理页面操作${entryText}。`;
+  }
+  if (file.module === "Storage") {
+    return `定义数据存储结构或数据库会话，支撑仓库记录、报告和历史数据持久化。`;
+  }
+  if (file.module === "Test") {
+    return `验证关键行为是否符合预期，保护后续修改不破坏现有功能${entryText}。`;
+  }
+  return file.value || file.role || describeModule(file.module);
+}
+
+// 函数注释：告诉读者什么时候应该打开这个文件。
+function inferReadTiming(file) {
+  const timings = {
+    Entry: "想了解应用启动、路由挂载和静态资源服务时先看这里。",
+    API: "想知道某个功能从哪个 HTTP 入口进入系统时看这里。",
+    Service: "想追核心实现、业务规则或数据加工流程时看这里。",
+    Tool: "想知道 Agent/MCP 能调用哪些内部能力，以及调用参数如何传递时看这里。",
+    Agent: "想理解问答流程、工具选择或智能体状态流转时看这里。",
+    Schema: "想确认请求、响应或内部数据结构字段时看这里。",
+    Frontend: "想调整页面展示、交互或前端状态时看这里。",
+    Static: "想调整页面展示、交互或前端状态时看这里。",
+    Storage: "想理解数据表、会话和持久化边界时看这里。",
+    Test: "想确认预期行为或补回归用例时看这里。",
+  };
+  return timings[file.module] || "想理解这个模块的辅助职责和关联符号时看这里。";
+}
+
+// 函数注释：把 snake_case 服务名展示成更接近类名的形式。
+function toPascalName(value) {
+  return value
+    .split("_")
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join("");
+}
+
 // 渲染逻辑：将结构化数据转换为用户可读的 HTML。
-function renderFileCard(file) {
-  const classSymbols = file.classes.flatMap((item) => [
-    renderSymbol(item, "class"),
-    ...item.methods.slice(0, 8).map((method) => renderSymbol(method, `${item.name}.method`)),
-  ]);
-  const functionSymbols = file.functions.slice(0, 12).map((item) => renderSymbol(item, "function"));
-  const symbols = [...classSymbols, ...functionSymbols].slice(0, 30);
-  const symbolHtml = symbols.length
-    ? `<div class="symbol-list">${symbols.join("")}</div>`
-    : `<div class="symbol-list"><div class="symbol-role">${escapeHtml(t("noSymbols"))}</div></div>`;
-  const confidence =
-    file.classification_confidence !== undefined
-      ? Number(file.classification_confidence).toFixed(2)
-      : "-";
+function renderFileCard(file, index) {
+  const classHtml = file.classes.length
+    ? file.classes.slice(0, 12).map(renderClassBlock).join("")
+    : `<div class="symbol-role">${escapeHtml(t("noClasses"))}</div>`;
+  const functionHtml = file.functions.length
+    ? `<div class="symbol-list">${file.functions.slice(0, 16).map((item) => renderSymbol(item, "function")).join("")}</div>`
+    : `<div class="symbol-role">${escapeHtml(t("noFunctions"))}</div>`;
+  const confidenceValue = Number(file.classification_confidence || 0);
+  const confidence = confidenceValue > 0 ? ` ${confidenceValue.toFixed(2)}` : "";
   const source = file.classification_source || "rule";
+  const methodCount = file.classes.reduce((total, item) => total + item.methods.length, 0);
+  const symbolCount = file.classes.length + methodCount + file.functions.length;
+  const overview = buildFileOverview(file);
+  const imports = file.imports && file.imports.length
+    ? file.imports.slice(0, 12).map((item) => `<span>${escapeHtml(item)}</span>`).join("")
+    : `<span>${escapeHtml(t("noImports"))}</span>`;
   return `
-    <details class="file-card">
+    <details class="file-card" ${index < 3 ? "open" : ""}>
       <summary>
         <div class="file-head">
           <div>
             <div class="file-path">${escapeHtml(file.path)}</div>
-            <div class="file-meta">${escapeHtml(file.role)}</div>
+            <div class="file-purpose">${escapeHtml(overview.purpose)}</div>
           </div>
           <div class="badge-stack">
             <span class="badge">${escapeHtml(file.module)}</span>
-            <span class="badge subtle">${escapeHtml(source)} ${escapeHtml(confidence)}</span>
+            <span class="badge subtle">${escapeHtml(source)}${escapeHtml(confidence)}</span>
           </div>
         </div>
-        <p class="file-value">${escapeHtml(file.value)}</p>
-        <p class="file-classification">${escapeHtml(file.classification_reason || "")}</p>
         <div class="file-meta">${escapeHtml(
           t("lineCount", { lines: file.line_count, classes: file.classes.length, functions: file.functions.length }),
-        )}</div>
+        )} · ${escapeHtml(t("functionsUnit", { count: symbolCount }))}</div>
       </summary>
-      ${symbolHtml}
+      <div class="file-body">
+        <div class="file-brief-grid">
+          ${renderBriefItem(t("whatItDoes"), overview.purpose)}
+          ${renderBriefItem(t("whenToRead"), overview.timing)}
+          ${renderBriefItem(t("keyEntries"), overview.entries)}
+          ${renderBriefItem(t("dependsOn"), overview.dependencies)}
+        </div>
+        <div class="classification-panel">
+          <strong>${escapeHtml(t("classifierEvidence"))}</strong>
+          <p>${escapeHtml(file.classification_reason || describeModule(file.module))}</p>
+        </div>
+        <div class="import-strip">
+          <strong>${escapeHtml(t("imports"))}</strong>
+          <div>${imports}</div>
+        </div>
+        <div class="symbol-section-grid">
+          <section>
+            <h4>${escapeHtml(t("classesAndMethods"))}</h4>
+            ${classHtml}
+          </section>
+          <section>
+            <h4>${escapeHtml(t("topLevelFunctions"))}</h4>
+            ${functionHtml}
+          </section>
+        </div>
+      </div>
     </details>
+  `;
+}
+
+// 渲染逻辑：展示文件概览中的单个信息块。
+function renderBriefItem(label, value) {
+  return `
+    <div class="brief-item">
+      <span>${escapeHtml(label)}</span>
+      <strong>${escapeHtml(value)}</strong>
+    </div>
+  `;
+}
+
+// 渲染逻辑：按类分组展示方法，避免方法和顶层函数混在一起。
+function renderClassBlock(item) {
+  const methods = item.methods && item.methods.length
+    ? item.methods.slice(0, 10).map((method) => renderSymbol(method, "method")).join("")
+    : `<div class="symbol-role">${escapeHtml(t("methodCount", { count: 0 }))}</div>`;
+  return `
+    <div class="class-block">
+      ${renderSymbol(item, "class")}
+      <div class="method-list">${methods}</div>
+    </div>
   `;
 }
 
@@ -2044,10 +2259,17 @@ function renderSymbol(symbol, kind) {
   const args = symbol.args && symbol.args.length ? `(${symbol.args.join(", ")})` : "";
   return `
     <div class="symbol">
-      <div class="symbol-name">${escapeHtml(kind)} · ${escapeHtml(symbol.name)}${escapeHtml(args)}</div>
+      <div class="symbol-name">${escapeHtml(symbolKindLabel(kind))} · ${escapeHtml(symbol.name)}${escapeHtml(args)}</div>
       <div class="symbol-role">${escapeHtml(t("line", { line: symbol.line }))}: ${escapeHtml(symbol.role || t("noRole"))}</div>
     </div>
   `;
+}
+
+// 函数注释：把符号类型本地化展示。
+function symbolKindLabel(kind) {
+  if (kind === "class") return t("classKind");
+  if (kind === "method") return t("methodKind");
+  return t("functionKind");
 }
 
 // 加载逻辑：读取项目运行逻辑档案，并渲染文件阅读记录和调用脉络。
@@ -2143,8 +2365,56 @@ function renderLogicFileNote(note) {
       </summary>
       <p>${escapeHtml(note.llm_summary || note.rule_summary || "")}</p>
       <p><strong>${escapeHtml(t("runtimeRole"))}</strong><br>${escapeHtml(note.runtime_role || "")}</p>
-      ${jsonBlock("Symbols", note.symbols || [])}
-      ${jsonBlock(t("evidence"), note.key_evidence || [])}
+      ${renderLogicSymbolDetails(note)}
+      ${renderLogicEvidence(note.key_evidence || [])}
+    </details>
+  `;
+}
+
+// 渲染逻辑：展示文件中的关键类、函数和方法职责。
+function renderLogicSymbolDetails(note) {
+  const details = note.symbol_details || (note.symbols || []).map((name) => ({ name, kind: "function", line: 0, role: "" }));
+  if (!details.length) {
+    return `
+      <section class="logic-symbol-section">
+        <h4>${escapeHtml(t("keyMethods"))}</h4>
+        <div class="symbol-role">${escapeHtml(t("noMethodDetails"))}</div>
+      </section>
+    `;
+  }
+  return `
+    <section class="logic-symbol-section">
+      <h4>${escapeHtml(t("keyMethods"))}</h4>
+      <div class="logic-symbol-list">
+        ${details.slice(0, 14).map(renderLogicSymbol).join("")}
+      </div>
+    </section>
+  `;
+}
+
+// 渲染逻辑：展示单个关键方法。
+function renderLogicSymbol(item) {
+  const line = Number(item.line || 0);
+  return `
+    <div class="logic-symbol-item">
+      <div>
+        <strong>${escapeHtml(symbolKindLabel(item.kind || "function"))} · ${escapeHtml(item.name || "")}</strong>
+        <small>${line > 0 ? escapeHtml(t("line", { line })) : ""}</small>
+      </div>
+      <p>${escapeHtml(item.role || t("noRole"))}</p>
+    </div>
+  `;
+}
+
+// 渲染逻辑：将证据片段作为辅助信息折叠展示。
+function renderLogicEvidence(evidence) {
+  if (!evidence.length) {
+    return "";
+  }
+  return `
+    <details class="logic-evidence">
+      <summary>${escapeHtml(t("evidence"))}</summary>
+      <pre>${escapeHtml(JSON.stringify(evidence.slice(0, 8), null, 2))}</pre>
     </details>
   `;
 }
@@ -2449,6 +2719,12 @@ els.structureOutput.addEventListener("click", (event) => {
 });
 els.codeSearchInput.addEventListener("input", renderCodeMap);
 els.moduleFilter.addEventListener("change", renderCodeMap);
+els.codeMapOutput.addEventListener("click", (event) => {
+  const chip = event.target.closest("[data-code-map-module]");
+  if (!chip) return;
+  els.moduleFilter.value = chip.dataset.codeMapModule || "";
+  renderCodeMap();
+});
 
 setMode("local");
 applyLanguage();

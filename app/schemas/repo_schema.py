@@ -85,6 +85,7 @@ class FunctionSummary(BaseModel):
     returns: str = ""
     docstring: str = ""
     role: str = ""
+    io_contract: dict = Field(default_factory=dict)
 
 
 class ClassSummary(BaseModel):

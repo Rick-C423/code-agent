@@ -296,6 +296,7 @@ class AgentNodes:
                 base_url=self.settings.llm_base_url,
                 messages=messages,
                 response={"content": answer},
+                token_usage=self.trace_service.usage_from_response(response),
                 repo_id=state.get("repo_id", ""),
                 task_type=state.get("task_type", ""),
                 tools=state.get("selected_tools", []),

@@ -36,6 +36,7 @@ class LLMTraceService:
         repo_id: str = "",
         task_type: str = "",
         tools: list[str] | None = None,
+        token_usage: dict[str, Any] | None = None,
         started_at: float | None = None,
     ) -> dict:
         """函数：处理与其名称对应的业务逻辑，并返回结构化结果。"""
@@ -54,12 +55,29 @@ class LLMTraceService:
             "messages": messages or [],
             "request": request or {},
             "response": response or {},
+            "token_usage": token_usage or (response or {}).get("usage", {}),
             "error": error,
             "status": "failed" if error else "ok",
             "latency_ms": latency_ms,
         }
         self._append(trace)
         return trace
+
+    @staticmethod
+    def usage_from_response(response: Any) -> dict:
+        """Extract token usage from OpenAI-compatible SDK responses when available."""
+        usage = getattr(response, "usage", None)
+        if not usage:
+            return {}
+        if hasattr(usage, "model_dump"):
+            return usage.model_dump()
+        if isinstance(usage, dict):
+            return usage
+        return {
+            "prompt_tokens": getattr(usage, "prompt_tokens", None),
+            "completion_tokens": getattr(usage, "completion_tokens", None),
+            "total_tokens": getattr(usage, "total_tokens", None),
+        }
 
     def list_traces(self, limit: int = 50) -> list[dict]:
         """读取函数：在安全边界内读取文件、配置或已持久化的分析产物。"""

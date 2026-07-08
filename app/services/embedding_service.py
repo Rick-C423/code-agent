@@ -33,6 +33,7 @@ class EmbeddingService:
                 base_url=self.settings.embedding_base_url,
                 request={"input_count": len(texts), "preview": texts[:2]},
                 response={"embedding_count": len(embeddings), "dimensions": dimensions},
+                token_usage=self.trace_service.usage_from_response(response),
                 started_at=started,
             )
             return embeddings

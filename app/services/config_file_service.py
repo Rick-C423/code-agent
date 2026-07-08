@@ -158,6 +158,7 @@ class ConfigFileService:
                 base_url=base_url,
                 messages=messages,
                 response={"content": content},
+                token_usage=self.trace_service.usage_from_response(response),
                 started_at=started,
             )
             return ProviderValidationResult(
@@ -209,6 +210,7 @@ class ConfigFileService:
                 base_url=base_url,
                 request={"input": "repository analysis"},
                 response={"dimensions": dimensions},
+                token_usage=self.trace_service.usage_from_response(response),
                 started_at=started,
             )
             return ProviderValidationResult(

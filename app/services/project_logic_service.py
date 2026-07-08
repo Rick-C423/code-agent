@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.services.artifact_service import SCHEMA_VERSION
 from app.services.file_service import FileService
 from app.services.llm_trace_service import LLMTraceService
+from app.services.scan_service import ScanService
 
 
 class ProjectLogicService:
@@ -21,6 +22,7 @@ class ProjectLogicService:
         self.settings = get_settings()
         self.file_service = FileService()
         self.trace_service = LLMTraceService()
+        self.scan_service = ScanService()
 
     def build_project_logic(self, repo_id: str, repo_path: Path, code_map: dict, tech_stack: dict) -> dict:
         """生成项目逻辑档案，优先使用 LLM 深度阅读，失败时保留规则版结果。"""
@@ -66,6 +68,77 @@ class ProjectLogicService:
             "risks_or_unknowns": logic["risks_or_unknowns"],
         }
 
+    def enrich_with_code_map(self, project_logic: dict, code_map: dict) -> dict:
+        """用代码地图为已有项目逻辑档案补充类、函数和方法明细。"""
+        files_by_path = {item.get("path"): item for item in code_map.get("files", [])}
+        file_notes = []
+        for note in project_logic.get("file_notes", []):
+            file_summary = files_by_path.get(note.get("path"))
+            if not file_summary:
+                file_notes.append(note)
+                continue
+            enriched = dict(note)
+            enriched["symbol_details"] = self._symbol_details(file_summary)
+            if not enriched.get("symbols"):
+                enriched["symbols"] = [item["name"] for item in enriched["symbol_details"][:12]]
+            file_notes.append(enriched)
+        return {**project_logic, "file_notes": file_notes}
+
+    def exclude_generated_paths(self, project_logic: dict) -> dict:
+        """过滤旧项目逻辑档案中误扫进来的本地缓存仓库或分析产物路径。"""
+        file_notes = [
+            note
+            for note in project_logic.get("file_notes", [])
+            if not self.scan_service.is_generated_relative_path(note.get("path", ""))
+        ]
+        valid_paths = {note.get("path") for note in file_notes}
+        edges = [
+            edge
+            for edge in project_logic.get("edges", [])
+            if edge.get("source") in valid_paths and edge.get("target") in valid_paths
+        ]
+        reading_order = [
+            path
+            for path in project_logic.get("recommended_reading_order", [])
+            if not self.scan_service.is_generated_relative_path(path)
+        ]
+        runtime_steps = []
+        for step in project_logic.get("runtime_steps", []):
+            step_copy = dict(step)
+            if isinstance(step_copy.get("evidence"), list):
+                step_copy["evidence"] = [
+                    path
+                    for path in step_copy["evidence"]
+                    if not self.scan_service.is_generated_relative_path(path)
+                ]
+            runtime_steps.append(step_copy)
+        risks = [
+            item
+            for item in project_logic.get("risks_or_unknowns", [])
+            if not self._mentions_generated_path(str(item))
+        ]
+        return {
+            **project_logic,
+            "runtime_steps": runtime_steps,
+            "file_notes": file_notes,
+            "edges": edges,
+            "recommended_reading_order": reading_order,
+            "risks_or_unknowns": risks,
+        }
+
+    def _mentions_generated_path(self, text: str) -> bool:
+        """判断自由文本里是否提到了应排除的生成目录。"""
+        normalized = text.replace("\\", "/").lower()
+        return any(
+            "/".join(prefix) in normalized
+            for prefix in (
+                ("data", "repos"),
+                ("data", "artifacts"),
+                ("data", "indexes"),
+                ("data", "reports"),
+            )
+        )
+
     def _select_files(self, files: list[dict], limit: int = 40) -> list[dict]:
         """选择最适合阅读项目运行逻辑的核心文件。"""
         module_weight = {
@@ -95,8 +168,8 @@ class ProjectLogicService:
 
     def _rule_file_note(self, file_summary: dict) -> dict:
         """根据代码地图生成文件级阅读档案。"""
-        symbols = [cls["name"] for cls in file_summary.get("classes", [])[:8]]
-        symbols.extend(fn["name"] for fn in file_summary.get("functions", [])[:12])
+        symbol_details = self._symbol_details(file_summary)
+        symbols = [item["name"] for item in symbol_details[:12]]
         return {
             "path": file_summary["path"],
             "module": file_summary["module"],
@@ -105,10 +178,43 @@ class ProjectLogicService:
             "llm_summary": file_summary.get("value", ""),
             "imports": file_summary.get("imports", [])[:16],
             "symbols": symbols,
+            "symbol_details": symbol_details,
             "key_evidence": file_summary.get("key_snippets", [])[:8],
             "confidence": file_summary.get("classification_confidence", 0.7),
             "source": file_summary.get("classification_source", "rule"),
         }
+
+    def _symbol_details(self, file_summary: dict) -> list[dict]:
+        """从代码地图中提取面向阅读的关键类、函数和方法。"""
+        details = []
+        for cls in file_summary.get("classes", [])[:8]:
+            details.append(
+                {
+                    "name": cls.get("name", ""),
+                    "kind": "class",
+                    "line": cls.get("line", 0),
+                    "role": cls.get("role", ""),
+                }
+            )
+            for method in cls.get("methods", [])[:12]:
+                details.append(
+                    {
+                        "name": f"{cls.get('name', '')}.{method.get('name', '')}",
+                        "kind": "method",
+                        "line": method.get("line", 0),
+                        "role": method.get("role", ""),
+                    }
+                )
+        for function in file_summary.get("functions", [])[:16]:
+            details.append(
+                {
+                    "name": function.get("name", ""),
+                    "kind": "function",
+                    "line": function.get("line", 0),
+                    "role": function.get("role", ""),
+                }
+            )
+        return [item for item in details if item["name"]][:24]
 
     def _rule_project_logic(self, file_notes: list[dict], tech_stack: dict) -> dict:
         """在没有 LLM 时生成可用的规则版项目运行逻辑。"""
@@ -178,6 +284,7 @@ class ProjectLogicService:
                 "module": note["module"],
                 "runtime_role": note["runtime_role"],
                 "symbols": note["symbols"][:12],
+                "symbol_details": note.get("symbol_details", [])[:12],
                 "imports": note["imports"][:12],
                 "evidence": note["key_evidence"][:6],
             }
@@ -188,7 +295,9 @@ class ProjectLogicService:
                 "role": "system",
                 "content": (
                     "你是资深代码架构分析师。请基于给定文件档案理解项目运行逻辑，"
-                    "不要编造不存在的文件或调用。返回严格 JSON。"
+                    "不要编造不存在的文件或调用。请描述具体能力，例如“创建异步分析任务”、"
+                    "“读取代码地图”、“生成报告”，不要只写“暴露应用能力”或“处理请求”。"
+                    "返回严格 JSON。"
                 ),
             },
             {
@@ -204,8 +313,8 @@ class ProjectLogicService:
                             "file_notes": [
                                 {
                                     "path": "文件路径",
-                                    "summary": "该文件在运行逻辑里的作用",
-                                    "runtime_role": "运行职责",
+                                    "summary": "该文件提供的具体能力，点名关键接口/方法做什么",
+                                    "runtime_role": "运行职责，写成具体能力短语",
                                     "evidence": ["证据片段"],
                                     "confidence": 0.0,
                                 }
@@ -234,6 +343,7 @@ class ProjectLogicService:
                 base_url=self.settings.llm_base_url,
                 messages=messages,
                 response={"content": content},
+                token_usage=self.trace_service.usage_from_response(response),
                 repo_id=repo_id,
                 task_type="project_logic",
                 started_at=started,

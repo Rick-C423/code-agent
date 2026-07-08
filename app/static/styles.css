@@ -513,6 +513,55 @@ textarea {
 /* 代码地图列表：以卡片形式呈现核心文件和符号。 */
 .file-grid {
   display: grid;
+  gap: 14px;
+}
+
+.module-overview {
+  display: grid;
+  gap: 10px;
+}
+
+.module-overview h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.module-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.module-chip {
+  display: grid;
+  gap: 4px;
+  min-height: 92px;
+  align-content: start;
+  border-color: var(--line);
+  background: #fbfcfe;
+  text-align: left;
+  padding: 10px;
+}
+
+.module-chip.active,
+.module-chip:hover {
+  border-color: var(--accent);
+  background: #eef6fd;
+}
+
+.module-chip strong {
+  font-size: 14px;
+}
+
+.module-chip span,
+.module-chip small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.file-list {
+  display: grid;
   gap: 10px;
 }
 
@@ -594,6 +643,14 @@ textarea {
   margin-top: 5px;
 }
 
+.file-purpose {
+  margin-top: 6px;
+  max-width: 860px;
+  color: #202938;
+  font-size: 16px;
+  line-height: 1.55;
+}
+
 .file-value {
   margin: 8px 0 0;
   color: #344054;
@@ -605,6 +662,103 @@ textarea {
   color: var(--muted);
   font-size: 12px;
   line-height: 1.4;
+}
+
+.file-body {
+  display: grid;
+  gap: 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.file-brief-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.brief-item {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfe;
+  padding: 10px;
+}
+
+.brief-item span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 5px;
+}
+
+.brief-item strong {
+  display: block;
+  color: #202938;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.classification-panel {
+  border-left: 3px solid var(--accent);
+  padding-left: 10px;
+}
+
+.classification-panel strong,
+.import-strip strong,
+.symbol-section-grid h4 {
+  display: block;
+  color: #344054;
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.classification-panel p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.import-strip > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.import-strip span {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: #475467;
+  background: #fbfcfe;
+  padding: 3px 7px;
+  font-size: 12px;
+}
+
+.symbol-section-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.symbol-section-grid section {
+  min-width: 0;
+}
+
+.class-block {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.method-list {
+  display: grid;
+  gap: 6px;
+  margin-left: 12px;
 }
 
 .logic-layout {
@@ -686,6 +840,70 @@ textarea {
 .logic-file-card p {
   color: #344054;
   line-height: 1.5;
+}
+
+.logic-symbol-section {
+  margin-top: 12px;
+}
+
+.logic-symbol-section h4 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.logic-symbol-list {
+  display: grid;
+  gap: 8px;
+}
+
+.logic-symbol-item {
+  border-left: 3px solid var(--line);
+  padding-left: 10px;
+}
+
+.logic-symbol-item > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.logic-symbol-item strong {
+  overflow-wrap: anywhere;
+}
+
+.logic-symbol-item small {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.logic-symbol-item p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.logic-evidence {
+  margin-top: 12px;
+}
+
+.logic-evidence summary {
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.logic-evidence pre {
+  margin: 8px 0 0;
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fbfcfe;
+  padding: 10px;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .symbol-list {
@@ -1249,8 +1467,20 @@ textarea {
   .config-grid,
   .provider-row,
   .config-card-grid,
+  .symbol-section-grid,
+  .file-brief-grid,
   .config-status-grid {
     grid-template-columns: 1fr;
+  }
+
+  .file-head {
+    grid-template-columns: 1fr;
+  }
+
+  .badge-stack {
+    align-items: flex-start;
+    flex-direction: row;
+    flex-wrap: wrap;
   }
 
   .button-row {

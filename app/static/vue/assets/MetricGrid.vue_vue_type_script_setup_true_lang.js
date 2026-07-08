@@ -1,0 +1,1 @@
+import{d as l,c as s,F as c,j as o,g as t,a,t as r}from"./app.js";const i={class:"metric-grid"},u=l({__name:"MetricGrid",props:{items:{}},setup(n){return(d,m)=>(t(),s("div",i,[(t(!0),s(c,null,o(n.items,e=>(t(),s("div",{key:e.label,class:"metric"},[a("strong",null,r(e.value),1),a("span",null,r(e.label),1)]))),128))]))}});export{u as _};
